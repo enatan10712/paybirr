@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  MERCHANT
+  AGENT
+  ADMIN
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum TransactionType {
+  TRANSFER
+  DEPOSIT
+  WITHDRAWAL
+  PAYMENT
+  BILL_PAY
+  TOPUP
+}
+
+enum KYCStatus {
+  NOT_SUBMITTED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  phoneNumber   String    @unique
+  email         String?   @unique
+  password      String
+  fullName      String
+  role          UserRole  @default(CUSTOMER)
+  kycStatus     KYCStatus @default(NOT_SUBMITTED)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  wallets       Wallet[]
+  kyc           KYC?
+  merchant      Merchant?
+  agent         Agent?
+
+  sentTransactions     Transaction[] @relation("Sender")
+  receivedTransactions Transaction[] @relation("Receiver")
+}
+
+model Wallet {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  balance      Decimal  @default(0) @db.Decimal(18, 2)
+  currency     String   @default("ETB")
+  isDefault    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  transactions Transaction[]
+}
+
+model KYC {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id])
+  idType         String    // National ID, Passport, etc.
+  idNumber       String
+  idExpiry       DateTime?
+  idImageFront   String
+  idImageBack    String?
+  selfieImage    String
+  verifiedAt     DateTime?
+  rejectionReason String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model Merchant {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  businessName    String
+  businessType    String
+  tinNumber       String
+  businessAddress String
+  apiKey          String   @unique @default(uuid())
+  webhookUrl      String?
+  isVerified      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  payments        Transaction[]
+}
+
+model Agent {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  agentCode       String   @unique
+  location        String
+  commissionRate  Decimal  @default(0.01) @db.Decimal(5, 4)
+  totalCommission Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Transaction {
+  id              String            @id @default(uuid())
+  type            TransactionType
+  status          TransactionStatus @default(PENDING)
+  amount          Decimal           @db.Decimal(18, 2)
+  fee             Decimal           @default(0) @db.Decimal(18, 2)
+  currency        String            @default("ETB")
+
+  senderId        String?
+  sender          User?             @relation("Sender", fields: [senderId], references: [id])
+
+  receiverId      String?
+  receiver        User?             @relation("Receiver", fields: [receiverId], references: [id])
+
+  walletId        String?
+  wallet          Wallet?           @relation(fields: [walletId], references: [id])
+
+  merchantId      String?
+  merchant        Merchant?         @relation(fields: [merchantId], references: [id])
+
+  reference       String            @unique
+  description     String?
+  metadata        Json?
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+}
